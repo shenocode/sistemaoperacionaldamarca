@@ -953,12 +953,14 @@ async function fetchLibraryAssetDatesByClient(
 }
 
 export async function listClients(): Promise<ClientWithProjects[]> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Run both lookups at the same time (entitlements are cached).
+  const [
+    {
+      data: { user },
+    },
+    entitlements,
+  ] = await Promise.all([supabase.auth.getUser(), getMyEntitlements()]);
   if (!user) throw new Error("Não autenticado.");
-
-  const entitlements = await getMyEntitlements();
 
   // Portfolio owners (incl. admin master): only clients they created.
   // Team collaborators: keep RLS membership list (no created_by filter).
@@ -2005,7 +2007,7 @@ export async function reassignClientGestor(input: {
 }
 
 let myEntitlementsCache: { at: number; value: PlanEntitlements } | null = null;
-const MY_ENTITLEMENTS_TTL_MS = 5_000;
+const MY_ENTITLEMENTS_TTL_MS = 60_000;
 
 export async function getMyEntitlements() {
   if (myEntitlementsCache && Date.now() - myEntitlementsCache.at < MY_ENTITLEMENTS_TTL_MS) {

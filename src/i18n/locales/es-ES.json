@@ -130,7 +130,17 @@
       "agency": "Agencia",
       "courtesy": "Cortesía de prueba",
       "fullAccess": "Acceso total"
-    }
+    },
+    "transfer": "Transferir",
+    "transferTitle": "Transferir cliente",
+    "transferDescription": "Elige el gestor que será dueño de {{client}}.",
+    "transferFrom": "Gestor actual",
+    "transferTo": "Nuevo gestor",
+    "transferPick": "Elige un gestor",
+    "transferWhat": "Qué cambia: el cliente sale de la cartera de {{from}} y entra en la del nuevo gestor. Proyectos, contenidos, versiones y el acceso del cliente se mantienen.",
+    "transferConfirm": "Transferir cliente",
+    "transferSuccess": "Cliente transferido al nuevo gestor.",
+    "transferNone": "No hay otro gestor disponible."
   },
   "landing": {
     "heroTitle": "Del briefing a la aprobación, sin planillas eternas.",

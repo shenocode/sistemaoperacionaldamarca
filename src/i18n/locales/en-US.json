@@ -130,7 +130,17 @@
       "agency": "Agency",
       "courtesy": "Courtesy (test)",
       "fullAccess": "Full access"
-    }
+    },
+    "transfer": "Transfer",
+    "transferTitle": "Transfer client",
+    "transferDescription": "Choose the manager who will own {{client}}.",
+    "transferFrom": "Current manager",
+    "transferTo": "New manager",
+    "transferPick": "Choose a manager",
+    "transferWhat": "What changes: the client leaves {{from}}'s portfolio and joins the new manager's. Projects, content, versions and the client's login stay as they are.",
+    "transferConfirm": "Transfer client",
+    "transferSuccess": "Client transferred to the new manager.",
+    "transferNone": "No other manager available."
   },
   "landing": {
     "heroTitle": "From briefing to approval — no spreadsheet chaos.",
