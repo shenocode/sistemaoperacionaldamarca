@@ -125,7 +125,17 @@
       "agency": "Agência",
       "courtesy": "Cortesia de Teste",
       "fullAccess": "Acesso total"
-    }
+    },
+    "transfer": "Transferir",
+    "transferTitle": "Transferir cliente",
+    "transferDescription": "Escolha o gestor que passa a ser dono de {{client}}.",
+    "transferFrom": "Gestor atual",
+    "transferTo": "Novo gestor",
+    "transferPick": "Escolha o gestor",
+    "transferWhat": "O que muda: o cliente sai da carteira de {{from}} e entra na do novo gestor. Projetos, conteúdos, versões e o login do cliente continuam como estão.",
+    "transferConfirm": "Transferir cliente",
+    "transferSuccess": "Cliente transferido para o novo gestor.",
+    "transferNone": "Nenhum outro gestor disponível."
   },
   "landing": {
     "heroTitle": "Do briefing à aprovação, sem planilha e sem WhatsApp eterno.",
