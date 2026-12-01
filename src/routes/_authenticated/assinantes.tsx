@@ -3,7 +3,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ChevronDown, ChevronRight, Settings2, Users } from "lucide-react";
+import { ArrowRightLeft, ChevronDown, ChevronRight, Settings2, Users } from "lucide-react";
 import { isAdminMasterEmail } from "@/lib/admin-master";
 import { ASSIGNABLE_PLANS, entitlementsForPlan, type AssignablePlan } from "@/lib/plan-entitlements";
 import {
@@ -13,6 +13,8 @@ import {
   resolvePostLoginPath,
   setAssinanteStatus,
   setGestorPlan,
+  listGestores,
+  reassignClientGestor,
   buildWhatsAppNotifyUrl,
   openWhatsAppInvitePlaceholder,
   navigateWhatsAppInvite,
@@ -44,6 +46,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Collapsible,
   CollapsibleContent,
@@ -87,6 +97,7 @@ function AssinantesPage() {
   const [resetPassword, setResetPassword] = useState("");
   const [expandedClients, setExpandedClients] = useState<string | null>(null);
   const inviteTabRef = useRef<Window | null>(null);
+  const [transfer, setTransfer] = useState<TransferTarget | null>(null);
 
   const assinantesQuery = useQuery({
     queryKey: ["assinantes"],
@@ -457,14 +468,33 @@ function AssinantesPage() {
                         ) : (
                           <ul className="divide-y rounded-md border">
                             {assinante.clients.map((client) => (
-                              <li key={client.id}>
+                              <li key={client.id} className="flex items-center justify-between gap-2">
                                 <Link
                                   to="/clients/$clientId"
                                   params={{ clientId: client.id }}
-                                  className="block px-3 py-2 text-sm hover:bg-muted/50"
+                                  className="block flex-1 px-3 py-2 text-sm hover:bg-muted/50"
                                 >
                                   {client.name}
                                 </Link>
+                                {(
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="mr-1 h-7 px-2 text-xs"
+                                    onClick={() =>
+                                      setTransfer({
+                                        clientId: client.id,
+                                        clientName: client.name,
+                                        fromUserId: assinante.userId,
+                                        fromLabel: assinante.fullName || assinante.email,
+                                      })
+                                    }
+                                  >
+                                    <ArrowRightLeft className="mr-1 h-3.5 w-3.5" />
+                                    {t("subscribers.transfer")}
+                                  </Button>
+                                )}
                               </li>
                             ))}
                           </ul>
@@ -594,6 +624,125 @@ function AssinantesPage() {
           ) : null}
         </SheetContent>
       </Sheet>
+
+      <TransferClientDialog
+        target={transfer}
+        onClose={() => setTransfer(null)}
+        onDone={() => {
+          invalidate();
+          queryClient.invalidateQueries({ queryKey: ["clients"] });
+          queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+          setTransfer(null);
+        }}
+      />
     </div>
+  );
+}
+
+type TransferTarget = {
+  clientId: string;
+  clientName: string;
+  fromUserId: string;
+  fromLabel: string;
+};
+
+function TransferClientDialog({
+  target,
+  onClose,
+  onDone,
+}: {
+  target: TransferTarget | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const [newGestorId, setNewGestorId] = useState("");
+
+  const gestoresQuery = useQuery({
+    queryKey: ["gestores"],
+    queryFn: listGestores,
+    enabled: Boolean(target),
+  });
+
+  const mutation = useMutation({
+    mutationFn: (newGestorUserId: string) =>
+      reassignClientGestor({ clientId: target!.clientId, newGestorUserId }),
+    onSuccess: () => {
+      toast.success(t("subscribers.transferSuccess"));
+      setNewGestorId("");
+      onDone();
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const options = (gestoresQuery.data ?? []).filter(
+    (gestor) => gestor.userId !== target?.fromUserId,
+  );
+
+  return (
+    <Dialog
+      open={Boolean(target)}
+      onOpenChange={(open) => {
+        if (!open && !mutation.isPending) {
+          setNewGestorId("");
+          onClose();
+        }
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("subscribers.transferTitle")}</DialogTitle>
+          <DialogDescription>
+            {t("subscribers.transferDescription", { client: target?.clientName ?? "" })}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <Label>{t("subscribers.transferFrom")}</Label>
+            <p className="text-sm text-muted-foreground">{target?.fromLabel}</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>{t("subscribers.transferTo")}</Label>
+            <Select
+              value={newGestorId || undefined}
+              onValueChange={setNewGestorId}
+              disabled={gestoresQuery.isLoading || mutation.isPending}
+            >
+              <SelectTrigger>
+                <SelectValue
+                  placeholder={
+                    options.length === 0 && !gestoresQuery.isLoading
+                      ? t("subscribers.transferNone")
+                      : t("subscribers.transferPick")
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((gestor) => (
+                  <SelectItem key={gestor.userId} value={gestor.userId}>
+                    {gestor.fullName ? `${gestor.fullName} (${gestor.email})` : gestor.email}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
+            {t("subscribers.transferWhat", { from: target?.fromLabel ?? "" })}
+          </p>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            type="button"
+            disabled={!newGestorId || mutation.isPending}
+            onClick={() => mutation.mutate(newGestorId)}
+          >
+            {mutation.isPending ? t("common.loading") : t("subscribers.transferConfirm")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
