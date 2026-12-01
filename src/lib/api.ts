@@ -542,12 +542,14 @@ async function fetchLibraryAssetDatesByClient(
 }
 
 export async function listClients(): Promise<ClientWithProjects[]> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Run both lookups at the same time (entitlements are cached for 60s).
+  const [
+    {
+      data: { user },
+    },
+    entitlements,
+  ] = await Promise.all([supabase.auth.getUser(), getMyEntitlements()]);
   if (!user) throw new Error("Não autenticado.");
-
-  const entitlements = await getMyEntitlements();
 
   // Portfolio owners (incl. admin master): only clients they created.
   // Team collaborators: keep RLS membership list (no created_by filter).
@@ -923,9 +925,49 @@ export async function reassignClientGestor(input: {
   return reassignClientGestorFn({ data: input });
 }
 
-export async function getMyEntitlements() {
-  const { getMyEntitlementsFn } = await import("./provision-gestor-access.functions");
-  return getMyEntitlementsFn();
+type EntitlementsResult = Awaited<
+  ReturnType<typeof import("./provision-gestor-access.functions").getMyEntitlementsFn>
+>;
+
+const ENTITLEMENTS_TTL_MS = 60_000;
+let entitlementsCache: { userId: string; at: number; value: Promise<EntitlementsResult> } | null =
+  null;
+
+/**
+ * Entitlements go through a server function and an edge function (two network hops),
+ * so reuse the result for 60s per user instead of refetching on every screen.
+ */
+export async function getMyEntitlements(): Promise<EntitlementsResult> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const userId = session?.user?.id ?? "";
+  const now = Date.now();
+  if (
+    userId &&
+    entitlementsCache &&
+    entitlementsCache.userId === userId &&
+    now - entitlementsCache.at < ENTITLEMENTS_TTL_MS
+  ) {
+    return entitlementsCache.value;
+  }
+  const value = (async () => {
+    const { getMyEntitlementsFn } = await import("./provision-gestor-access.functions");
+    return getMyEntitlementsFn();
+  })();
+  if (userId) {
+    entitlementsCache = { userId, at: now, value };
+    // Do not keep failures in the cache.
+    value.catch(() => {
+      if (entitlementsCache?.value === value) entitlementsCache = null;
+    });
+  }
+  return value;
+}
+
+/** Call after a plan change so the next read is fresh. */
+export function clearEntitlementsCache() {
+  entitlementsCache = null;
 }
 
 export async function listMyTeam() {
